@@ -22,45 +22,81 @@ RepoType: git
 Repo: https://github.com/GiridharSalana/yala.git
 
 Builds:
-  - versionName: 1.0.1
-    versionCode: 110
-    commit: v1.0.1
-    output: build/app/outputs/flutter-apk/app-community-release.apk
+  - versionName: 2.8.10
+    versionCode: 2371
+    commit: 558b2fcc6f2c08d7eb853edf3de354a44ea7bc8c
+    output: build/app/outputs/flutter-apk/app-armeabi-v7a-community-release.apk
     srclibs:
       - flutter@stable
+    rm:
+      - ios
     prebuild:
-      - FLUTTER_REV=$(sed -n -E 's/.*revision:\ "(.*)"$/\1/p' .metadata)
-      - git -C $$flutter$$ checkout -f $FLUTTER_REV
+      - flutterVersion=$(sed -n -E "s/.*flutter-version:\ '(.*)'/\1/p" .github/workflows/release.yml)
+      - '[[ $flutterVersion ]]'
+      - git -C $$flutter$$ checkout -f $flutterVersion
       - export PUB_CACHE=$(pwd)/.pub-cache
       - $$flutter$$/bin/flutter config --no-analytics
-      - $$flutter$$/bin/flutter pub get
+      - $$flutter$$/bin/flutter pub get --enforce-lockfile
     scandelete:
       - .pub-cache
     build:
       - export PUB_CACHE=$(pwd)/.pub-cache
-      - $$flutter$$/bin/flutter build apk --release --flavor community --dart-define=FLAVOR=community
-        --dart-define=OFFICIAL_BUILD=true
+      - $$flutter$$/bin/flutter build apk --release --split-per-abi --target-platform="android-arm"
+        --flavor community --dart-define=FLAVOR=community --dart-define=OFFICIAL_BUILD=true
+        --dart-define=FDROID_BUILD=true
 
-  - versionName: 1.0.2
-    versionCode: 112
-    commit: v1.0.2
-    output: build/app/outputs/flutter-apk/app-community-release.apk
+  - versionName: 2.8.10
+    versionCode: 2372
+    commit: 558b2fcc6f2c08d7eb853edf3de354a44ea7bc8c
+    output: build/app/outputs/flutter-apk/app-arm64-v8a-community-release.apk
     srclibs:
       - flutter@stable
+    rm:
+      - ios
     prebuild:
-      - FLUTTER_REV=$(sed -n -E 's/.*revision:\ "(.*)"$/\1/p' .metadata)
-      - git -C $$flutter$$ checkout -f $FLUTTER_REV
+      - flutterVersion=$(sed -n -E "s/.*flutter-version:\ '(.*)'/\1/p" .github/workflows/release.yml)
+      - '[[ $flutterVersion ]]'
+      - git -C $$flutter$$ checkout -f $flutterVersion
       - export PUB_CACHE=$(pwd)/.pub-cache
       - $$flutter$$/bin/flutter config --no-analytics
-      - $$flutter$$/bin/flutter pub get
+      - $$flutter$$/bin/flutter pub get --enforce-lockfile
     scandelete:
       - .pub-cache
     build:
       - export PUB_CACHE=$(pwd)/.pub-cache
-      - $$flutter$$/bin/flutter build apk --release --flavor community --dart-define=FLAVOR=community
-        --dart-define=OFFICIAL_BUILD=true
+      - $$flutter$$/bin/flutter build apk --release --split-per-abi --target-platform="android-arm64"
+        --flavor community --dart-define=FLAVOR=community --dart-define=OFFICIAL_BUILD=true
+        --dart-define=FDROID_BUILD=true
 
-AutoUpdateMode: None
-UpdateCheckMode: None
-CurrentVersion: 1.0.2
-CurrentVersionCode: 112
+  - versionName: 2.8.10
+    versionCode: 2373
+    commit: 558b2fcc6f2c08d7eb853edf3de354a44ea7bc8c
+    output: build/app/outputs/flutter-apk/app-x86_64-community-release.apk
+    srclibs:
+      - flutter@stable
+    rm:
+      - ios
+    prebuild:
+      - flutterVersion=$(sed -n -E "s/.*flutter-version:\ '(.*)'/\1/p" .github/workflows/release.yml)
+      - '[[ $flutterVersion ]]'
+      - git -C $$flutter$$ checkout -f $flutterVersion
+      - export PUB_CACHE=$(pwd)/.pub-cache
+      - $$flutter$$/bin/flutter config --no-analytics
+      - $$flutter$$/bin/flutter pub get --enforce-lockfile
+    scandelete:
+      - .pub-cache
+    build:
+      - export PUB_CACHE=$(pwd)/.pub-cache
+      - $$flutter$$/bin/flutter build apk --release --split-per-abi --target-platform="android-x64"
+        --flavor community --dart-define=FLAVOR=community --dart-define=OFFICIAL_BUILD=true
+        --dart-define=FDROID_BUILD=true
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+VercodeOperation:
+  - '%c * 10 + 1'
+  - '%c * 10 + 2'
+  - '%c * 10 + 3'
+UpdateCheckData: pubspec.yaml|version:\s.+\+(\d+)|.|version:\s(.+)\+
+CurrentVersion: 2.8.10
+CurrentVersionCode: 2373
