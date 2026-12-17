@@ -11,6 +11,8 @@ import 'package:yala/screens/router_dashboard_settings_screen.dart';
 
 import 'package:yala/widgets/theme_router_logo.dart';
 import 'package:yala/l10n/app_localizations.dart';
+import 'package:yala/services/router_service.dart';
+import 'package:yala/widgets/biometric_gate_helper.dart';
 
 class DashboardSettingsListScreen extends ConsumerWidget {
   const DashboardSettingsListScreen({super.key});
@@ -85,7 +87,24 @@ class DashboardSettingsListScreen extends ConsumerWidget {
                       size: 16,
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
-                    onTap: () {
+                    onTap: () async {
+                      final isDifferentRouter =
+                          appState.selectedRouter?.id != r.id;
+                      if (isDifferentRouter &&
+                          appState
+                              .biometricPreferences
+                              .requireForProfileSwitch &&
+                          !RouterService.isMockRouter(r)) {
+                        final gate = await BiometricGateHelper.verify(
+                          context,
+                          appState: appState,
+                          localizedReason:
+                              l10n?.biometricPromptReasonSwitch ??
+                              'Authenticate to switch router profile',
+                        );
+                        if (!context.mounted || !gate.isVerified) return;
+                      }
+                      if (!context.mounted) return;
                       Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (_) =>

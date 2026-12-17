@@ -7,9 +7,9 @@ import 'dart:io' show Platform, File, Directory, Process;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:yala/design/luci_design_system.dart';
 import 'package:yala/l10n/app_localizations.dart';
 import 'package:yala/modules/storage_monitoring/models/storage_info.dart';
 import 'package:yala/services/local_network_permission_service.dart';
@@ -483,7 +483,7 @@ class OsPlatformIntegration {
                 ),
                 child: SelectableText(
                   saveResult.filePath,
-                  style: GoogleFonts.geistMono(
+                  style: LuciTypography.monoStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                   ),

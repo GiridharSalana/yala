@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'package:flutter/material.dart';
+import 'package:yala/design/luci_theme_resolver.dart';
+import 'package:yala/models/app_appearance.dart';
 import 'package:yala/state/app_state.dart';
 
 /// A modular, adaptive vector & asset router logo for Yala.
@@ -30,16 +32,25 @@ class ThemeRouterLogo extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final primaryColor = colorScheme.primary;
-
-    bool isDynamic = false;
-    try {
-      isDynamic = AppState.instance.useDynamicTheme;
-    } catch (_) {}
+    final tokens = theme.extension<LuciAppearanceTokens>();
+    final primaryColor = tokens?.accentForeground ?? colorScheme.primary;
+    late final bool usesAccentLogo;
+    if (tokens != null) {
+      usesAccentLogo =
+          tokens.palette == AppThemePalette.dynamicTheme ||
+          tokens.palette == AppThemePalette.openWrtMainline ||
+          tokens.hasCustomAccent;
+    } else {
+      var legacyDynamic = false;
+      try {
+        legacyDynamic = AppState.instance.useDynamicTheme;
+      } catch (_) {}
+      usesAccentLogo = legacyDynamic;
+    }
 
     final Color effectiveColor =
         customColor ??
-        ((followDynamicTheme && isDynamic)
+        ((followDynamicTheme && usesAccentLogo)
             ? primaryColor
             : (theme.brightness == Brightness.dark
                   ? Colors.white

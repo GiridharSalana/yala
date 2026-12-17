@@ -9,6 +9,7 @@ import 'package:yala/state/app_state.dart';
 import 'package:yala/utils/client_naming_helper.dart';
 import 'package:yala/widgets/add_static_lease_dialog.dart';
 import 'package:yala/widgets/luci_toast.dart';
+import 'package:yala/widgets/luci_refresh_components.dart';
 import 'package:yala/widgets/luci_guardrail.dart';
 import 'package:yala/widgets/ban_wireless_client_dialog.dart';
 import '../models/wireless_info.dart';
@@ -96,7 +97,7 @@ class GuestWifiManagementScreen extends ConsumerWidget {
           children: [
             const WirelessRollbackBanner(),
             Expanded(
-              child: RefreshIndicator(
+              child: LuciPullToRefresh(
                 onRefresh: () async {
                   await appState.fetchDashboardData();
                 },

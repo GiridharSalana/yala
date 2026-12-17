@@ -4,14 +4,16 @@
 
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:yala/design/luci_theme.dart';
 import 'package:yala/state/app_state.dart';
 import 'package:yala/services/secure_storage_service.dart';
+import 'package:yala/services/local_network_permission_service.dart';
 import 'package:yala/config/app_config.dart';
 import 'package:yala/widgets/theme_router_logo.dart';
 import 'package:yala/screens/main_screen.dart';
 import 'package:yala/screens/login_screen.dart';
 import 'package:yala/l10n/app_localizations.dart';
-import 'package:yala/services/local_network_permission_service.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 import 'package:yala/utils/logger.dart';
 
@@ -29,7 +31,6 @@ class _SplashScreenState extends State<SplashScreen>
   late AnimationController _controller;
   late Animation<double> _logoScale;
   late Animation<double> _logoFade;
-  bool _isConnecting = true;
   String? _connectionError;
   bool _sessionInitInFlight = false;
 
@@ -60,7 +61,6 @@ class _SplashScreenState extends State<SplashScreen>
     _sessionInitInFlight = true;
     if (mounted) {
       setState(() {
-        _isConnecting = true;
         _connectionError = null;
       });
     }
@@ -112,6 +112,24 @@ class _SplashScreenState extends State<SplashScreen>
       final savedRouter =
           appState.selectedRouter ??
           (appState.routers.isNotEmpty ? appState.routers.first : null);
+
+      final bioPrefs = appState.biometricPreferences;
+      if (bioPrefs.requireForProfileLogin ||
+          bioPrefs.protectsLoginScreenSavedCredentials) {
+        // Biometric gate enabled: never auto-login silently; hand off to the
+        // login screen, which owns the biometric prompt.
+        final router = savedRouter;
+        _sessionInitInFlight = false;
+        _navigateToLoginScreen(
+          initialIp: creds['ipAddress'] ?? router?.ipAddress,
+          initialUsername: creds['username'] ?? router?.username,
+          initialPassword: bioPrefs.protectsLoginScreenSavedCredentials
+              ? null
+              : (creds['password'] ?? router?.password),
+          autoPromptBiometrics: bioPrefs.requireForProfileLogin,
+        );
+        return;
+      }
 
       final hasSavedRouter = savedRouter != null;
       final hasLegacyCreds =
@@ -172,7 +190,6 @@ class _SplashScreenState extends State<SplashScreen>
       // Saved profile but router unreachable: stay on splash (no login flash).
       _sessionInitInFlight = false;
       setState(() {
-        _isConnecting = false;
         _connectionError =
             appState.errorMessage ??
             'Could not connect to your router. Check Wi‑Fi and try again.';
@@ -201,6 +218,7 @@ class _SplashScreenState extends State<SplashScreen>
     String? initialIp,
     String? initialUsername,
     String? initialPassword,
+    bool autoPromptBiometrics = false,
   }) {
     if (!mounted) return;
     final disableAnimations = MediaQuery.of(context).disableAnimations;
@@ -210,6 +228,7 @@ class _SplashScreenState extends State<SplashScreen>
           initialIp: initialIp,
           initialUsername: initialUsername,
           initialPassword: initialPassword,
+          autoPromptBiometrics: autoPromptBiometrics,
         ),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           if (disableAnimations) return child;
@@ -230,7 +249,7 @@ class _SplashScreenState extends State<SplashScreen>
         },
         transitionDuration: disableAnimations
             ? Duration.zero
-            : const Duration(milliseconds: 450),
+            : const Duration(milliseconds: 300),
       ),
     );
   }
@@ -248,179 +267,194 @@ class _SplashScreenState extends State<SplashScreen>
     final primaryColor = colorScheme.primary;
     final isDark = theme.brightness == Brightness.dark;
     final l10n = AppLocalizations.of(context);
+    final tokens = theme.extension<LuciAppearanceTokens>();
+    final isAmoled = tokens?.isAmoled ?? false;
+    final scaffoldBg = theme.scaffoldBackgroundColor;
 
     final meshColor = isDark
         ? Colors.white.withValues(alpha: 0.05)
         : Colors.black.withValues(alpha: 0.04);
 
-    return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      body: Stack(
-        children: [
-          // Subtle Network Topology Mesh Background Graphic
-          Positioned.fill(
-            child: RepaintBoundary(
-              child: CustomPaint(
-                painter: _NetworkTopologyMeshPainter(meshColor: meshColor),
-              ),
-            ),
-          ),
+    final overlayStyle = LuciTheme.overlayStyleForBackground(
+      topBackground: scaffoldBg,
+      bottomBackground: scaffoldBg,
+    );
 
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-              child: Column(
-                children: [
-                  // Centered Vertical Lockup
-                  Expanded(
-                    child: Center(
-                      child: SingleChildScrollView(
-                        physics: const ClampingScrollPhysics(),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            // Clean Logo Container
-                            ScaleTransition(
-                              scale: _logoScale,
-                              child: FadeTransition(
-                                opacity: _logoFade,
-                                child: Container(
-                                  padding: const EdgeInsets.all(20),
-                                  decoration: BoxDecoration(
-                                    color: colorScheme.surfaceContainer,
-                                    borderRadius: BorderRadius.circular(24),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(
-                                          alpha: 0.04,
+    final meshLayer = RepaintBoundary(
+      child: CustomPaint(
+        painter: _NetworkTopologyMeshPainter(meshColor: meshColor),
+      ),
+    );
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlayStyle,
+      child: Scaffold(
+        backgroundColor: scaffoldBg,
+        body: Stack(
+          children: [
+            // Subtle Network Topology Mesh Background Graphic
+            // Bounded inside SafeArea on AMOLED so top/bottom system bar strips stay #000000
+            Positioned.fill(
+              child: isAmoled ? SafeArea(child: meshLayer) : meshLayer,
+            ),
+
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 16,
+                ),
+                child: Column(
+                  children: [
+                    // Centered Vertical Lockup
+                    Expanded(
+                      child: Center(
+                        child: SingleChildScrollView(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              // Clean Logo Container
+                              ScaleTransition(
+                                scale: _logoScale,
+                                child: FadeTransition(
+                                  opacity: _logoFade,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(20),
+                                    decoration: BoxDecoration(
+                                      color: colorScheme.surfaceContainer,
+                                      borderRadius: BorderRadius.circular(24),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(
+                                            alpha: 0.04,
+                                          ),
+                                          blurRadius: 16,
+                                          offset: const Offset(0, 4),
                                         ),
-                                        blurRadius: 16,
-                                        offset: const Offset(0, 4),
-                                      ),
-                                    ],
-                                  ),
-                                  child: const ThemeRouterLogo(
-                                    width: 88,
-                                    height: 88,
-                                    showShadow: false,
+                                      ],
+                                    ),
+                                    child: const ThemeRouterLogo(
+                                      width: 88,
+                                      height: 88,
+                                      showShadow: false,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 24),
+                              const SizedBox(height: 24),
 
-                            // Technical Brand Typography
-                            FadeTransition(
-                              opacity: _logoFade,
-                              child: Column(
-                                children: [
-                                  Text(
-                                    'Yala',
-                                    style: theme.textTheme.headlineMedium
-                                        ?.copyWith(
-                                          color: colorScheme.onSurface,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: 0.3,
+                              // Technical Brand Typography
+                              FadeTransition(
+                                opacity: _logoFade,
+                                child: Column(
+                                  children: [
+                                    Text(
+                                      'Yala',
+                                      style: theme.textTheme.headlineMedium
+                                          ?.copyWith(
+                                            color: colorScheme.onSurface,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: 0.3,
+                                          ),
+                                      textAlign: TextAlign.center,
+                                    ),
+                                    const SizedBox(height: 10),
+
+                                    // Matte Technical Subtitle Badge
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 6,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: colorScheme
+                                            .surfaceContainerHighest
+                                            .withValues(alpha: 0.5),
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(
+                                          color: colorScheme.outlineVariant
+                                              .withValues(alpha: 0.6),
+                                          width: 1,
                                         ),
-                                    textAlign: TextAlign.center,
-                                  ),
-                                  const SizedBox(height: 10),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.router_outlined,
+                                            size: 14,
+                                            color: primaryColor,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Flexible(
+                                            child: Text(
+                                              l10n?.splashRouterManagementSubtitle ??
+                                                  'OpenWrt Router Management System',
+                                              style: theme.textTheme.labelMedium
+                                                  ?.copyWith(
+                                                    color: colorScheme
+                                                        .onSurfaceVariant,
+                                                    fontWeight: FontWeight.w600,
+                                                    letterSpacing: 0.2,
+                                                  ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 32),
 
-                                  // Matte Technical Subtitle Badge
-                                  Container(
+                              if (_connectionError != null) ...[
+                                Text(
+                                  _connectionError!,
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: colorScheme.error,
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                FilledButton(
+                                  onPressed: _initializeAppSession,
+                                  child: const Text('Retry'),
+                                ),
+                                const SizedBox(height: 8),
+                                TextButton(
+                                  onPressed: () {
+                                    final router =
+                                        AppState.instance.selectedRouter;
+                                    _navigateToLoginScreen(
+                                      initialIp: router?.ipAddress,
+                                      initialUsername: router?.username,
+                                      initialPassword: router?.password,
+                                    );
+                                  },
+                                  child: const Text('Edit connection'),
+                                ),
+                              ] else
+                                FadeTransition(
+                                  opacity: _logoFade,
+                                  child: Container(
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 6,
+                                      horizontal: 16,
+                                      vertical: 10,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: colorScheme.surfaceContainerHighest
-                                          .withValues(alpha: 0.5),
+                                      color: colorScheme.surfaceContainer
+                                          .withValues(alpha: 0.8),
                                       borderRadius: BorderRadius.circular(14),
                                       border: Border.all(
                                         color: colorScheme.outlineVariant
-                                            .withValues(alpha: 0.6),
-                                        width: 1,
+                                            .withValues(alpha: 0.5),
                                       ),
                                     ),
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Icon(
-                                          Icons.router_outlined,
-                                          size: 14,
-                                          color: primaryColor,
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Flexible(
-                                          child: Text(
-                                            l10n?.splashRouterManagementSubtitle ??
-                                                'OpenWrt Router Management System',
-                                            style: theme.textTheme.labelMedium
-                                                ?.copyWith(
-                                                  color: colorScheme
-                                                      .onSurfaceVariant,
-                                                  fontWeight: FontWeight.w600,
-                                                  letterSpacing: 0.2,
-                                                ),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 32),
-
-                            if (_connectionError != null) ...[
-                              Text(
-                                _connectionError!,
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: colorScheme.error,
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              FilledButton(
-                                onPressed: _initializeAppSession,
-                                child: const Text('Retry'),
-                              ),
-                              const SizedBox(height: 8),
-                              TextButton(
-                                onPressed: () {
-                                  final router =
-                                      AppState.instance.selectedRouter;
-                                  _navigateToLoginScreen(
-                                    initialIp: router?.ipAddress,
-                                    initialUsername: router?.username,
-                                    initialPassword: router?.password,
-                                  );
-                                },
-                                child: const Text('Edit connection'),
-                              ),
-                            ] else
-                              FadeTransition(
-                                opacity: _logoFade,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 10,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: colorScheme.surfaceContainer
-                                        .withValues(alpha: 0.8),
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(
-                                      color: colorScheme.outlineVariant
-                                          .withValues(alpha: 0.5),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (_isConnecting)
                                         SizedBox(
                                           width: 14,
                                           height: 14,
@@ -432,92 +466,90 @@ class _SplashScreenState extends State<SplashScreen>
                                                 ),
                                           ),
                                         ),
-                                      if (_isConnecting)
                                         const SizedBox(width: 10),
-                                      Text(
-                                        _isConnecting
-                                            ? (l10n?.splashInitializingConsole ??
-                                                  'INITIALIZING CONSOLE')
-                                            : 'CONNECTING…',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: 0.8,
-                                          color: colorScheme.onSurfaceVariant,
+                                        Text(
+                                          l10n?.splashInitializingConsole ??
+                                              'INITIALIZING CONSOLE',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 0.8,
+                                            color: colorScheme.onSurfaceVariant,
+                                          ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  // Clean Footer Pinned at Bottom
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Tooltip(
-                      message: 'GitHub: ${AppConfig.appAuthorGithub}',
-                      child: InkWell(
-                        onTap: () => launchUrlString(
-                          AppConfig.appAuthorProfileUrl,
-                          mode: LaunchMode.externalApplication,
-                        ),
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colorScheme.surfaceContainer.withValues(
-                              alpha: 0.7,
-                            ),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: colorScheme.outlineVariant.withValues(
-                                alpha: 0.4,
-                              ),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              CustomPaint(
-                                size: const Size(14, 14),
-                                painter: _GithubMarkPainter(
-                                  color: colorScheme.onSurfaceVariant
-                                      .withValues(alpha: 0.85),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  AppConfig.appAuthorGithub,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colorScheme.onSurfaceVariant
-                                        .withValues(alpha: 0.9),
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: 0.2,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                  maxLines: 1,
-                                ),
-                              ),
                             ],
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+
+                    // Clean Footer Pinned at Bottom
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Tooltip(
+                        message: 'GitHub: ${AppConfig.appAuthorGithub}',
+                        child: InkWell(
+                          onTap: () => launchUrlString(
+                            AppConfig.appAuthorProfileUrl,
+                            mode: LaunchMode.externalApplication,
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colorScheme.surfaceContainer.withValues(
+                                alpha: 0.7,
+                              ),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: colorScheme.outlineVariant.withValues(
+                                  alpha: 0.4,
+                                ),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                CustomPaint(
+                                  size: const Size(14, 14),
+                                  painter: _GithubMarkPainter(
+                                    color: colorScheme.onSurfaceVariant
+                                        .withValues(alpha: 0.85),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    AppConfig.appAuthorGithub,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colorScheme.onSurfaceVariant
+                                          .withValues(alpha: 0.9),
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: 0.2,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 1,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

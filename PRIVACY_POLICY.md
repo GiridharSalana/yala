@@ -19,8 +19,8 @@ I am committed to protecting your privacy. This Privacy Policy explains how Yala
 
 ### b. Network Permissions & User-Initiated External Queries
 
-- **Local Network Access (`ACCESS_LOCAL_NETWORK`):** On modern Android versions (Android 15+) and iOS/iPadOS, the App requests local network access strictly to discover and connect directly to local gateway IP addresses (such as `192.168.1.1` or `10.0.0.1`).
-- **`INTERNET`:** Required to open local socket connections to your router and, only when explicitly initiated by the user, to check official OpenWrt firmware release APIs (in Firmware Upgrade Center) or official GitHub Releases for Community Edition updates (disabled in F-Droid builds).
+- **Local Network Access (`ACCESS_LOCAL_NETWORK`):** On Android 17+ (API 37+) and iOS/iPadOS, the App requests local network access strictly to discover and connect directly to local gateway IP addresses and private services (such as `192.168.1.1`, `10.0.0.1`, or custom subnets).
+- **`INTERNET`:** Required to open local socket connections to your router and, only when explicitly initiated by the user, to check official OpenWrt firmware release APIs (in Firmware Upgrade Center), official GitHub Releases for GitHub Community Edition updates, or the official F-Droid API (`https://f-droid.org/api/v1/packages/com.nightcode.luci`) when checking for updates in F-Droid builds (GitHub update checks are disabled in F-Droid and Play Store builds).
 
 ---
 

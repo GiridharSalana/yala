@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yala/main.dart';
 import 'package:yala/widgets/luci_app_bar.dart';
 import 'package:yala/widgets/luci_collapsible_card.dart';
+import 'package:yala/widgets/luci_refresh_components.dart';
 import 'package:yala/design/luci_design_system.dart';
 import 'package:yala/l10n/app_localizations.dart';
 import '../models/storage_info.dart';
@@ -45,7 +46,7 @@ class StorageMonitoringScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: RefreshIndicator(
+      body: LuciPullToRefresh(
         onRefresh: () async {
           await appState.fetchDashboardData();
         },

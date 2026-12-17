@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yala/design/luci_theme.dart';
 import 'package:yala/state/app_state.dart';
 
@@ -13,6 +14,9 @@ void main() {
 
   setUp(() async {
     FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+    AppState.instance.sessionControllerForTesting?.resetAppearanceForTesting();
+    await AppState.preHydrate();
     await AppState.instance.initializationFuture;
   });
 

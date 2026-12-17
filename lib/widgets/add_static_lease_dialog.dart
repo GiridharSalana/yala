@@ -4,8 +4,8 @@
 
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter/services.dart';
+import 'package:yala/design/luci_design_system.dart';
 import 'package:yala/models/client.dart';
 import 'package:yala/modules/dhcp_dns/models/dhcp_dns_info.dart';
 import 'package:yala/state/app_state.dart';
@@ -1228,7 +1228,7 @@ class _AddStaticLeaseDialogState extends State<AddStaticLeaseDialog> {
                         const SizedBox(height: 2),
                         Text(
                           _effectiveMac,
-                          style: GoogleFonts.geistMono(
+                          style: LuciTypography.monoStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 13,
                           ),

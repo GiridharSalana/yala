@@ -15,7 +15,7 @@ body:
     attributes:
       label: App Version
       description: "Tap/Click on More → About"
-      placeholder: "1.0.0"
+      placeholder: "e.g., 2.8.14"
     validations:
       required: true
 
@@ -26,8 +26,7 @@ body:
       description: "On which platform did you encounter the bug?"
       options:
         - label: Android
-    validations:
-      required: true
+        - label: iOS
 
   - type: dropdown
     id: installation-method
@@ -36,8 +35,9 @@ body:
       description: "How did you install Yala?"
       options:
         - Google Play
-        - F-Droid / IzzyOnDroid
-        - GitHub Releases
+        - F-Droid
+        - GitHub Releases (Android APK)
+        - GitHub Releases (iOS Beta IPA)
         - Built from source
         - Other
     validations:
