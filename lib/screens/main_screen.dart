@@ -18,9 +18,6 @@ import 'package:yala/widgets/scroll_jitter_guard.dart';
 import 'package:yala/widgets/strict_directional_page_swipe.dart';
 import 'package:yala/design/luci_design_system.dart';
 import 'package:yala/design/luci_theme.dart';
-import 'package:yala/utils/gateway_utils.dart';
-import 'package:yala/services/secure_storage_service.dart';
-import 'package:yala/screens/login_screen.dart';
 import 'package:yala/screens/biometric_security_screen.dart';
 import 'package:yala/utils/os_platform_integration.dart';
 import 'package:yala/l10n/app_localizations.dart';
@@ -64,7 +61,6 @@ class _MainScreenState extends ConsumerState<MainScreen>
   PageController? _pageController;
   bool? _lastIsTablet;
   int? _programmaticTargetPage;
-  bool _isRedirectingToLogin = false;
   bool _isCheckingOsSecurity = false;
   bool _isBiometricResetDialogOpen = false;
 
@@ -464,7 +460,6 @@ class _MainScreenState extends ConsumerState<MainScreen>
     final hasActiveSession = ref.watch(
       appStateProvider.select((s) => s.hasActiveSession),
     );
-    final isLoading = ref.watch(appStateProvider.select((s) => s.isLoading));
     final requestedTab = ref.watch(
       appStateProvider.select((s) => s.requestedTab),
     );
@@ -492,56 +487,6 @@ class _MainScreenState extends ConsumerState<MainScreen>
     final useDynamicTheme = ref.watch(
       appStateProvider.select((s) => s.useDynamicTheme),
     );
-
-    // Guardrail: If session is completely unauthenticated and not in reviewer mode,
-    // redirect smoothly to LoginScreen instead of leaving the app on a blank main screen.
-    if (hasActiveSession) {
-      _isRedirectingToLogin = false;
-    } else if (!isLoading && !_isRedirectingToLogin) {
-      _isRedirectingToLogin = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        if (mounted &&
-            !ref.read(appStateProvider).hasActiveSession &&
-            !ref.read(appStateProvider).isLoading) {
-          final creds = await SecureStorageService().getCredentials();
-          final detectedGateway = await GatewayUtils.detectGatewayIp();
-
-          if (!mounted) return;
-          final currentState = ref.read(appStateProvider);
-          if (currentState.hasActiveSession || currentState.isLoading) {
-            _isRedirectingToLogin = false;
-            return;
-          }
-
-          final effectiveIp =
-              (creds['ipAddress'] != null && creds['ipAddress']!.isNotEmpty)
-              ? creds['ipAddress']
-              : detectedGateway;
-
-          if (!mounted || !context.mounted) return;
-          unawaited(
-            Navigator.of(context).pushAndRemoveUntil(
-              MaterialPageRoute(
-                builder: (context) => LoginScreen(
-                  initialIp: effectiveIp,
-                  initialUsername: creds['username'],
-                  initialPassword:
-                      currentState
-                          .biometricPreferences
-                          .protectsLoginScreenSavedCredentials
-                      ? null
-                      : creds['password'],
-                  autoPromptBiometrics: false,
-                ),
-              ),
-              (route) => false,
-            ),
-          );
-        } else {
-          _isRedirectingToLogin = false;
-        }
-      });
-    }
 
     if (requestedTab != null && requestedTab != _selectedIndex) {
       final safeRequestedTab = requestedTab.clamp(0, 4);
